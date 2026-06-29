@@ -1,0 +1,49 @@
+{
+  "name": "n8n-nodes-trustloop",
+  "version": "1.0.0",
+  "description": "n8n community node for TrustLoop — AI governance infrastructure. Intercept tool calls, fetch audit logs, and get usage stats from your n8n workflows.",
+  "keywords": [
+    "n8n-community-node-package"
+  ],
+  "license": "MIT",
+  "homepage": "https://trustloop.live",
+  "author": {
+    "name": "TrustLoop",
+    "email": "hello@trustloop.live"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SMJAI/n8n-nodes-trustloop.git"
+  },
+  "engines": {
+    "node": ">=18.10",
+    "pnpm": ">=9.1"
+  },
+  "main": "index.js",
+  "scripts": {
+    "build": "tsc && copyfiles -u 1 nodes/**/*.svg dist/",
+    "dev": "tsc --watch",
+    "prepublishOnly": "npm run build"
+  },
+  "files": [
+    "dist"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "dist/credentials/TrustLoopApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/TrustLoop/TrustLoop.node.js"
+    ]
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "copyfiles": "^2.4.1",
+    "n8n-workflow": "*",
+    "typescript": "^5.0.0"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  }
+}
