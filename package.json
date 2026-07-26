@@ -1,15 +1,15 @@
 {
-  "name": "n8n-nodes-trustloop",
-  "version": "1.0.0",
-  "description": "n8n community node for TrustLoop — AI governance infrastructure. Intercept tool calls, fetch audit logs, and get usage stats from your n8n workflows.",
+  "name": "n8n-nodes-navige",
+  "version": "2.0.0",
+  "description": "n8n community node for Navige — AI governance infrastructure. Intercept tool calls, fetch audit logs, and get usage stats from your n8n workflows.",
   "keywords": [
     "n8n-community-node-package"
   ],
   "license": "MIT",
-  "homepage": "https://trustloop.live",
+  "homepage": "https://navige.ai",
   "author": {
-    "name": "TrustLoop",
-    "email": "hello@trustloop.live"
+    "name": "Navige",
+    "email": "hello@navige.ai"
   },
   "repository": {
     "type": "git",
@@ -31,10 +31,10 @@
   "n8n": {
     "n8nNodesApiVersion": 1,
     "credentials": [
-      "dist/credentials/TrustLoopApi.credentials.js"
+      "dist/credentials/NavigeApi.credentials.js"
     ],
     "nodes": [
-      "dist/nodes/TrustLoop/TrustLoop.node.js"
+      "dist/nodes/Navige/Navige.node.js"
     ]
   },
   "devDependencies": {

@@ -5,10 +5,10 @@ import {
   INodeProperties,
 } from 'n8n-workflow';
 
-export class TrustLoopApi implements ICredentialType {
-  name = 'trustLoopApi';
-  displayName = 'TrustLoop API';
-  documentationUrl = 'https://trustloop.live/technical.html';
+export class NavigeApi implements ICredentialType {
+  name = 'navigeApi';
+  displayName = 'Navige API';
+  documentationUrl = 'https://navige.ai/technical.html';
   properties: INodeProperties[] = [
     {
       displayName: 'API Key',
@@ -18,14 +18,14 @@ export class TrustLoopApi implements ICredentialType {
       default: '',
       placeholder: 'tl_...',
       required: true,
-      description: 'Your TrustLoop API key. Get one free at trustloop.live/signup',
+      description: 'Your Navige API key. Get one free at navige.ai/signup',
     },
     {
       displayName: 'Base URL',
       name: 'baseUrl',
       type: 'string',
-      default: 'https://api.trustloop.live',
-      description: 'TrustLoop API base URL. Leave as default unless self-hosting.',
+      default: 'https://api.navige.ai',
+      description: 'Navige API base URL. Leave as default unless self-hosting.',
     },
   ];
 

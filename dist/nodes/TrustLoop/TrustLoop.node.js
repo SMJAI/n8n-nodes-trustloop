@@ -225,6 +225,9 @@ class TrustLoop {
                     };
                     if (agentName)
                         body.agent_name = agentName;
+                    const executionId = this.getExecutionId();
+                    if (executionId)
+                        body.n8n_execution_id = executionId;
                     const response = await this.helpers.request({
                         method: 'POST',
                         url: `${baseUrl}/api/intercept`,

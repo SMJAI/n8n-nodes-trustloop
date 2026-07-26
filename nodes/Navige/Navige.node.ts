@@ -7,23 +7,23 @@ import {
   NodeOperationError,
 } from 'n8n-workflow';
 
-export class TrustLoop implements INodeType {
+export class Navige implements INodeType {
   description: INodeTypeDescription = {
-    displayName: 'TrustLoop',
-    name: 'trustLoop',
-    icon: 'file:trustloop.svg',
+    displayName: 'Navige',
+    name: 'navige',
+    icon: 'file:navige.svg',
     group: ['transform'],
     version: 1,
     subtitle: '={{$parameter["operation"]}}',
-    description: 'Intercept AI tool calls, fetch audit logs, and get usage stats via TrustLoop governance infrastructure',
+    description: 'Intercept AI tool calls, fetch audit logs, and get usage stats via Navige governance infrastructure',
     defaults: {
-      name: 'TrustLoop',
+      name: 'Navige',
     },
     inputs: ['main'],
     outputs: ['main'],
     credentials: [
       {
-        name: 'trustLoopApi',
+        name: 'navigeApi',
         required: true,
       },
     ],
@@ -113,7 +113,7 @@ export class TrustLoop implements INodeType {
         name: 'stopIfBlocked',
         type: 'boolean',
         default: true,
-        description: 'Whether to throw an error and stop the workflow when TrustLoop blocks the tool call',
+        description: 'Whether to throw an error and stop the workflow when Navige blocks the tool call',
         displayOptions: {
           show: { operation: ['intercept'] },
         },
@@ -203,7 +203,7 @@ export class TrustLoop implements INodeType {
 
   async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
     const items = this.getInputData();
-    const credentials = await this.getCredentials('trustLoopApi');
+    const credentials = await this.getCredentials('navigeApi');
     const baseUrl = (credentials.baseUrl as string).replace(/\/$/, '');
     const apiKey = credentials.apiKey as string;
 
@@ -238,6 +238,8 @@ export class TrustLoop implements INodeType {
             arguments: parsedArgs,
           };
           if (agentName) body.agent_name = agentName;
+          const executionId = this.getExecutionId();
+          if (executionId) body.n8n_execution_id = executionId;
 
           const response = await this.helpers.request({
             method: 'POST',
@@ -251,7 +253,7 @@ export class TrustLoop implements INodeType {
 
           if (stopIfBlocked && data.allowed === false) {
             const status = data.status as string;
-            const message = (data.message as string) || `Tool '${toolName}' was ${status} by TrustLoop`;
+            const message = (data.message as string) || `Tool '${toolName}' was ${status} by Navige`;
             throw new NodeOperationError(this.getNode(), message, { itemIndex: i });
           }
 
