@@ -21,7 +21,7 @@
   },
   "main": "index.js",
   "scripts": {
-    "build": "tsc && copyfiles -u 1 nodes/**/*.svg dist/",
+    "build": "tsc && copyfiles -u 0 nodes/**/*.svg dist/",
     "dev": "tsc --watch",
     "prepublishOnly": "npm run build"
   },
