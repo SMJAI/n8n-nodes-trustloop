@@ -2,6 +2,17 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.Navige = void 0;
 const n8n_workflow_1 = require("n8n-workflow");
+// Rebuilt against the current gateway (api.navige.ai), not the old
+// TrustLoop-era API this package originally targeted. Only two operations
+// are exposed, both intentionally: they're the only capabilities reachable
+// with a virtual (per-agent) API key in the current architecture. The old
+// version of this node also had "Get Audit Logs", "Get Stats", "Get/Decide
+// Pending Approvals", and "Block Tool" — none of those have an equivalent
+// today. In the current system they're all session-authenticated dashboard
+// routes (a real human login, not an API key), because exposing them to a
+// virtual key would mean a single leaked agent credential could also read
+// an org's full audit log or trigger its kill switch — a real widening of
+// what that key can do, not just a rename. Dropped rather than faked.
 class Navige {
     constructor() {
         this.description = {
@@ -9,9 +20,9 @@ class Navige {
             name: 'navige',
             icon: 'file:navige.svg',
             group: ['transform'],
-            version: 1,
+            version: 2,
             subtitle: '={{$parameter["operation"]}}',
-            description: 'Intercept AI tool calls, fetch audit logs, and get usage stats via Navige governance infrastructure',
+            description: 'Get a real-time governance decision before your workflow performs an action',
             defaults: {
                 name: 'Navige',
             },
@@ -31,164 +42,88 @@ class Navige {
                     noDataExpression: true,
                     options: [
                         {
-                            name: 'Intercept Tool Call',
-                            value: 'intercept',
-                            description: 'Log and govern an AI tool call before it executes',
-                            action: 'Intercept an AI tool call',
+                            name: 'Check Governance Decision',
+                            value: 'enforce',
+                            description: 'Ask Navige whether this action is allowed, denied, or needs human approval, before your workflow performs it',
+                            action: 'Check governance decision',
                         },
                         {
-                            name: 'Get Audit Logs',
-                            value: 'getLogs',
-                            description: 'Fetch the audit log of all tool calls',
-                            action: 'Get audit logs',
-                        },
-                        {
-                            name: 'Get Stats',
-                            value: 'getStats',
-                            description: 'Get usage statistics and agent breakdown',
-                            action: 'Get stats',
-                        },
-                        {
-                            name: 'Get Pending Approvals',
-                            value: 'getPending',
-                            description: 'List tool calls currently awaiting human approval',
-                            action: 'Get pending approvals',
-                        },
-                        {
-                            name: 'Decide on Approval',
-                            value: 'decide',
-                            description: 'Approve or deny a pending tool call',
-                            action: 'Decide on approval',
-                        },
-                        {
-                            name: 'Block Tool',
-                            value: 'blockTool',
-                            description: 'Instantly kill-switch a tool so all agents are blocked from calling it',
-                            action: 'Block a tool',
+                            name: 'Check Approval Status',
+                            value: 'status',
+                            description: "Poll the result of a decision that came back \"pending\" (used with Wait For Decision off)",
+                            action: 'Check approval status',
                         },
                     ],
-                    default: 'intercept',
+                    default: 'enforce',
                 },
-                // ── Intercept ────────────────────────────────────────────────────────────
+                // ── Check Governance Decision ───────────────────────────────────────────
                 {
                     displayName: 'Tool Name',
-                    name: 'toolName',
+                    name: 'tool',
                     type: 'string',
                     default: '',
-                    placeholder: 'send_email',
+                    placeholder: 'send_invoice',
                     required: true,
-                    description: 'Name of the tool being called',
-                    displayOptions: {
-                        show: { operation: ['intercept'] },
-                    },
+                    description: 'Name of the action your workflow is about to take',
+                    displayOptions: { show: { operation: ['enforce'] } },
+                },
+                {
+                    displayName: 'System',
+                    name: 'system',
+                    type: 'string',
+                    default: 'n8n',
+                    description: 'Groups this action in your Navige registry — defaults to "n8n", set it to your workflow\'s name for clearer audit logs',
+                    displayOptions: { show: { operation: ['enforce'] } },
+                },
+                {
+                    displayName: 'Classification',
+                    name: 'classification',
+                    type: 'options',
+                    options: [
+                        { name: 'Auto-detect', value: '' },
+                        { name: 'Read', value: 'read' },
+                        { name: 'Write', value: 'write' },
+                        { name: 'Destructive', value: 'destructive' },
+                        { name: 'Financial', value: 'financial' },
+                    ],
+                    default: '',
+                    description: 'How this action is classified for policy matching. Leave as auto-detect unless you need to override it.',
+                    displayOptions: { show: { operation: ['enforce'] } },
                 },
                 {
                     displayName: 'Arguments (JSON)',
                     name: 'arguments',
                     type: 'json',
                     default: '{}',
-                    description: 'The arguments being passed to the tool, as a JSON object',
-                    displayOptions: {
-                        show: { operation: ['intercept'] },
-                    },
+                    description: 'Optional context stored with this decision in your audit log',
+                    displayOptions: { show: { operation: ['enforce'] } },
                 },
                 {
-                    displayName: 'Agent Name',
-                    name: 'agentName',
-                    type: 'string',
-                    default: '',
-                    placeholder: 'my-n8n-agent',
-                    description: 'Tag this call to a specific agent for per-agent reporting',
-                    displayOptions: {
-                        show: { operation: ['intercept', 'blockTool'] },
-                    },
+                    displayName: 'Wait for Decision',
+                    name: 'wait',
+                    type: 'boolean',
+                    default: true,
+                    description: 'Whether to hold this node until an approval is resolved (up to 5 minutes). Turn off if your workflow has a shorter timeout — you\'ll get "pending" back immediately and can poll with Check Approval Status instead.',
+                    displayOptions: { show: { operation: ['enforce'] } },
                 },
                 {
-                    displayName: 'Stop Workflow If Blocked',
+                    displayName: 'Stop Workflow If Not Allowed',
                     name: 'stopIfBlocked',
                     type: 'boolean',
                     default: true,
-                    description: 'Whether to throw an error and stop the workflow when Navige blocks the tool call',
-                    displayOptions: {
-                        show: { operation: ['intercept'] },
-                    },
+                    description: 'Whether to throw an error and stop the workflow on deny/rejected/expired, instead of just passing the decision through',
+                    displayOptions: { show: { operation: ['enforce'] } },
                 },
-                // ── Get Logs ─────────────────────────────────────────────────────────────
-                {
-                    displayName: 'Limit',
-                    name: 'limit',
-                    type: 'number',
-                    default: 50,
-                    description: 'Max number of log entries to return',
-                    displayOptions: {
-                        show: { operation: ['getLogs'] },
-                    },
-                },
-                {
-                    displayName: 'Filter by Status',
-                    name: 'statusFilter',
-                    type: 'options',
-                    options: [
-                        { name: 'All', value: '' },
-                        { name: 'Allowed', value: 'ALLOWED' },
-                        { name: 'Blocked', value: 'BLOCKED' },
-                        { name: 'Pending', value: 'PENDING' },
-                    ],
-                    default: '',
-                    description: 'Filter log entries by decision status',
-                    displayOptions: {
-                        show: { operation: ['getLogs'] },
-                    },
-                },
-                // ── Decide ───────────────────────────────────────────────────────────────
+                // ── Check Approval Status ───────────────────────────────────────────────
                 {
                     displayName: 'Approval ID',
                     name: 'approvalId',
                     type: 'string',
                     default: '',
                     required: true,
-                    description: 'The ID of the pending approval to decide on',
-                    displayOptions: {
-                        show: { operation: ['decide'] },
-                    },
-                },
-                {
-                    displayName: 'Decision',
-                    name: 'decision',
-                    type: 'options',
-                    options: [
-                        { name: 'Approve', value: 'approved' },
-                        { name: 'Deny', value: 'denied' },
-                    ],
-                    default: 'approved',
-                    required: true,
-                    displayOptions: {
-                        show: { operation: ['decide'] },
-                    },
-                },
-                // ── Block Tool ───────────────────────────────────────────────────────────
-                {
-                    displayName: 'Tool Name',
-                    name: 'blockToolName',
-                    type: 'string',
-                    default: '',
-                    placeholder: 'drop_table',
-                    required: true,
-                    description: 'Name of the tool to block',
-                    displayOptions: {
-                        show: { operation: ['blockTool'] },
-                    },
-                },
-                {
-                    displayName: 'Reason',
-                    name: 'blockReason',
-                    type: 'string',
-                    default: '',
-                    placeholder: 'Emergency: disable all DB writes',
-                    description: 'Reason for blocking this tool (stored in audit log)',
-                    displayOptions: {
-                        show: { operation: ['blockTool'] },
-                    },
+                    placeholder: '={{$json.approvalId}}',
+                    description: 'The approvalId returned by a Check Governance Decision call with Wait For Decision off',
+                    displayOptions: { show: { operation: ['status'] } },
                 },
             ],
         };
@@ -198,107 +133,57 @@ class Navige {
         const credentials = await this.getCredentials('navigeApi');
         const baseUrl = credentials.baseUrl.replace(/\/$/, '');
         const apiKey = credentials.apiKey;
+        const headers = {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+        };
         const results = [];
         for (let i = 0; i < items.length; i++) {
             const operation = this.getNodeParameter('operation', i);
-            const headers = {
-                'x-api-key': apiKey,
-                'Content-Type': 'application/json',
-            };
             try {
                 let responseData = {};
-                if (operation === 'intercept') {
-                    const toolName = this.getNodeParameter('toolName', i);
+                if (operation === 'enforce') {
+                    const tool = this.getNodeParameter('tool', i);
+                    const system = this.getNodeParameter('system', i);
+                    const classification = this.getNodeParameter('classification', i);
                     const rawArgs = this.getNodeParameter('arguments', i);
-                    const agentName = this.getNodeParameter('agentName', i);
+                    const wait = this.getNodeParameter('wait', i);
                     const stopIfBlocked = this.getNodeParameter('stopIfBlocked', i);
-                    let parsedArgs = {};
+                    let parsedArgs;
                     try {
-                        parsedArgs = typeof rawArgs === 'string' ? JSON.parse(rawArgs) : rawArgs;
+                        parsedArgs = rawArgs && rawArgs !== '{}' ? (typeof rawArgs === 'string' ? JSON.parse(rawArgs) : rawArgs) : undefined;
                     }
                     catch {
-                        parsedArgs = {};
+                        parsedArgs = undefined;
                     }
-                    const body = {
-                        tool_name: toolName,
-                        arguments: parsedArgs,
-                    };
-                    if (agentName)
-                        body.agent_name = agentName;
-                    const executionId = this.getExecutionId();
-                    if (executionId)
-                        body.n8n_execution_id = executionId;
+                    const body = { tool };
+                    if (system)
+                        body.system = system;
+                    if (classification)
+                        body.classification = classification;
+                    if (parsedArgs)
+                        body.arguments = parsedArgs;
+                    if (!wait)
+                        body.wait = false;
                     const response = await this.helpers.request({
                         method: 'POST',
-                        url: `${baseUrl}/api/intercept`,
+                        url: `${baseUrl}/enforce`,
                         headers,
                         body: JSON.stringify(body),
                     });
                     responseData = typeof response === 'string' ? JSON.parse(response) : response;
-                    const data = responseData;
-                    if (stopIfBlocked && data.allowed === false) {
-                        const status = data.status;
-                        const message = data.message || `Tool '${toolName}' was ${status} by Navige`;
-                        throw new n8n_workflow_1.NodeOperationError(this.getNode(), message, { itemIndex: i });
+                    const decision = responseData.decision;
+                    if (stopIfBlocked && ['deny', 'rejected', 'expired', 'error'].includes(decision)) {
+                        const reason = responseData.reason || `Navige returned "${decision}" for tool "${tool}"`;
+                        throw new n8n_workflow_1.NodeOperationError(this.getNode(), reason, { itemIndex: i });
                     }
                 }
-                else if (operation === 'getLogs') {
-                    const limit = this.getNodeParameter('limit', i);
-                    const statusFilter = this.getNodeParameter('statusFilter', i);
-                    let url = `${baseUrl}/api/logs?limit=${limit}`;
-                    if (statusFilter)
-                        url += `&status=${statusFilter}`;
-                    const response = await this.helpers.request({ method: 'GET', url, headers });
-                    responseData = typeof response === 'string' ? JSON.parse(response) : response;
-                    if (Array.isArray(responseData)) {
-                        return [responseData.map(item => ({ json: item }))];
-                    }
-                }
-                else if (operation === 'getStats') {
-                    const response = await this.helpers.request({
-                        method: 'GET',
-                        url: `${baseUrl}/api/stats`,
-                        headers,
-                    });
-                    responseData = typeof response === 'string' ? JSON.parse(response) : response;
-                }
-                else if (operation === 'getPending') {
-                    const response = await this.helpers.request({
-                        method: 'GET',
-                        url: `${baseUrl}/api/pending-approvals`,
-                        headers,
-                    });
-                    responseData = typeof response === 'string' ? JSON.parse(response) : response;
-                    if (Array.isArray(responseData)) {
-                        return [responseData.map(item => ({ json: item }))];
-                    }
-                }
-                else if (operation === 'decide') {
+                else if (operation === 'status') {
                     const approvalId = this.getNodeParameter('approvalId', i);
-                    const decision = this.getNodeParameter('decision', i);
                     const response = await this.helpers.request({
-                        method: 'POST',
-                        url: `${baseUrl}/api/pending-approvals/${approvalId}/decide`,
+                        method: 'GET',
+                        url: `${baseUrl}/enforce/status/${approvalId}`,
                         headers,
-                        body: JSON.stringify({ action: decision }),
-                    });
-                    responseData = typeof response === 'string' ? JSON.parse(response) : response;
-                }
-                else if (operation === 'blockTool') {
-                    const blockToolName = this.getNodeParameter('blockToolName', i);
-                    const blockReason = this.getNodeParameter('blockReason', i);
-                    const agentName = this.getNodeParameter('agentName', i);
-                    const body = {
-                        tool_name: blockToolName,
-                        reason: blockReason,
-                    };
-                    if (agentName)
-                        body.agent_name = agentName;
-                    const response = await this.helpers.request({
-                        method: 'POST',
-                        url: `${baseUrl}/api/blocked-tools`,
-                        headers,
-                        body: JSON.stringify(body),
                     });
                     responseData = typeof response === 'string' ? JSON.parse(response) : response;
                 }

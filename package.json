@@ -1,7 +1,7 @@
 {
   "name": "n8n-nodes-navige",
-  "version": "2.0.1",
-  "description": "n8n community node for Navige — AI governance infrastructure. Intercept tool calls, fetch audit logs, and get usage stats from your n8n workflows.",
+  "version": "3.0.0",
+  "description": "n8n community node for Navige — get a real-time allow/deny/approval decision from your Navige governance policies before a workflow step runs.",
   "keywords": [
     "n8n-community-node-package"
   ],
